@@ -1,20 +1,19 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
-import { MapPin, Camera, Share2, Calendar, Heart, X, Search, Loader2, Film, Image as ImageIcon, LogIn, LogOut, MessageCircle, User, Trash2, Edit2, Send } from 'lucide-react'
+import { useState } from 'react'
+import { MapPin, Camera, Calendar, Heart, X, Search, Loader2, Film, Image as ImageIcon, LogIn, LogOut, MessageCircle, User, Trash2, Edit2, Send, CheckCircle2, Clock, Plus, FolderOpen, Map as MapIcon, ChevronLeft, ChevronRight, Settings, ImagePlus, Link2, Upload, Video, Maximize2 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
-import { MapContainer, TileLayer, Marker, Popup, useMapEvents, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import L from 'leaflet'
 
-// Fix for default marker icons in Leaflet with React
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-
-const DefaultIcon = L.icon({
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
+// Fix for default marker icons
+const CustomIcon = L.divIcon({
+  className: 'custom-div-icon',
+  html: '<div style="font-size: 32px; text-shadow: 0 2px 4px rgba(0,0,0,0.3); transform: translate(-50%, -50%);">🧑‍🤝‍🧑</div>',
+  iconSize: [40, 40],
+  iconAnchor: [20, 20],
+  popupAnchor: [0, -20]
 })
-L.Marker.prototype.options.icon = DefaultIcon
+
+L.Marker.prototype.options.icon = CustomIcon
 
 interface Comment {
   id: number
@@ -24,36 +23,41 @@ interface Comment {
   isAdmin?: boolean
 }
 
-interface TravelPoint {
+interface MediaItem {
   id: number
-  lat: number
-  lng: number
+  type: 'photo' | 'video'
+  url: string
+  isCover?: boolean
+}
+
+interface Spot {
+  id: number
   title: string
   description: string
   date: string
-  isHub?: boolean
-  mediaType?: 'image' | 'video'
-}
-
-interface TravelGuide {
-  id: number
-  title: string
-  content: string
-  location: string
-  date: string
-  tags: string[]
-  imageUrl: string
-  videoUrl?: string
   lat: number
   lng: number
+  media: MediaItem[]
+  tags: string[]
   likes: number
   comments: Comment[]
 }
 
-interface SearchResult {
-  display_name: string
-  lat: string
-  lon: string
+interface Day {
+  id: number
+  dayNumber: number
+  date: string
+  title: string
+  spots: Spot[]
+}
+
+interface Trip {
+  id: number
+  title: string
+  startDate: string
+  endDate: string
+  coverUrl: string
+  days: Day[]
 }
 
 interface UserSession {
@@ -61,249 +65,132 @@ interface UserSession {
   name: string
 }
 
-// Helper component to handle map clicks
-function MapEvents({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click(e) {
-      onMapClick(e.latlng.lat, e.latlng.lng)
-    },
-  })
-  return null
-}
-
-// Component to fly to a location
-function ChangeView({ center, zoom }: { center: [number, number], zoom: number }) {
-  const map = useMap();
-  useEffect(() => {
-    map.flyTo(center, zoom);
-  }, [center, zoom, map]);
-  return null;
-}
+const initialTrips: Trip[] = [
+  {
+    id: 1,
+    title: "广西秘境之旅",
+    startDate: "2024-04-05",
+    endDate: "2024-04-07",
+    coverUrl: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=800&q=80",
+    days: [
+      {
+        id: 101,
+        dayNumber: 1,
+        date: "2024-04-05",
+        title: "Day 1: 南宁·绿意",
+        spots: [
+          {
+            id: 1001,
+            title: "青秀山",
+            description: "邕城之巅，绿意盎然。登龙象塔，俯瞰邕江，城市与自然的完美交融。",
+            date: "2024-04-05",
+            lat: 22.8090,
+            lng: 108.3700,
+            media: [
+              { id: 100101, type: 'photo', url: "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=800&q=80", isCover: true },
+              { id: 100102, type: 'photo', url: "https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?auto=format&fit=crop&w=800&q=80" },
+              { id: 100103, type: 'photo', url: "https://images.unsplash.com/photo-1501854140801-50d01698950b?auto=format&fit=crop&w=800&q=80" },
+              { id: 100104, type: 'video', url: "https://www.w3schools.com/html/mov_bbb.mp4" }
+            ],
+            tags: ["自然", "山景"],
+            likes: 24,
+            comments: []
+          },
+          {
+            id: 1002,
+            title: "三街两巷",
+            description: "青石板路，骑楼林立。傍晚时分，光影婆娑，人间烟火气最抚凡人心。",
+            date: "2024-04-05",
+            lat: 22.8150,
+            lng: 108.3200,
+            media: [
+              { id: 100201, type: 'photo', url: "https://images.unsplash.com/photo-1480796927426-f609979314bd?auto=format&fit=crop&w=800&q=80", isCover: true },
+              { id: 100202, type: 'photo', url: "https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=800&q=80" }
+            ],
+            tags: ["人文", "夜景"],
+            likes: 18,
+            comments: []
+          }
+        ]
+      }
+    ]
+  }
+]
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'map' | 'guides' | 'media'>('map')
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false)
-  const [isPickingOnMap, setIsPickingOnMap] = useState(false)
-  const [isCommentModalOpen, setIsCommentModalOpen] = useState(false)
-  const [activeGuide, setActiveGuide] = useState<TravelGuide | null>(null)
+  const [activeTab, setActiveTab] = useState<'trips' | 'map' | 'gallery' | 'studio'>('map')
+  const [activeTripId, setActiveTripId] = useState<number>(1)
+  const [trips, setTrips] = useState<Trip[]>(initialTrips)
   
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false)
   const [session, setSession] = useState<UserSession>({ role: 'visitor', name: '访客' })
   const [loginPassword, setLoginPassword] = useState('')
-  const [visitorName, setVisitorName] = useState('')
-  const [newComment, setNewComment] = useState('')
+  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'warning' } | null>(null)
+
+  const [isEditorOpen, setIsEditorOpen] = useState(false)
+  const [editingContext, setEditingContext] = useState<{ tripId: number, dayId: number, spot: Spot } | null>(null)
+  const [editForm, setEditForm] = useState<any>({})
+  const [editMediaList, setEditMediaList] = useState<MediaItem[]>([])
+  const [showPickerMap, setShowPickerMap] = useState(false)
+  const [newMediaUrl, setNewMediaUrl] = useState('')
   
-  const [newGuide, setNewGuide] = useState({ 
-    title: '', 
-    content: '', 
-    location: '', 
-    tags: '', 
-    lat: 22.5431, 
-    lng: 114.0579,
-    imageFile: null as File | null,
-    videoFile: null as File | null
+  const [isCreateSpotOpen, setIsCreateSpotOpen] = useState(false)
+  const [createSpotForm, setCreateSpotForm] = useState<any>({
+    tripId: 1,
+    dayId: 101,
+    title: '',
+    description: '',
+    date: new Date().toISOString().split('T')[0],
+    lat: 22.8090,
+    lng: 108.3700,
+    tags: ''
   })
+  const [createSpotMedia, setCreateSpotMedia] = useState<MediaItem[]>([])
+  const [createSpotMediaUrl, setCreateSpotMediaUrl] = useState('')
+
+  const [isCreateTripOpen, setIsCreateTripOpen] = useState(false)
+  const [createTripForm, setCreateTripForm] = useState<any>({
+    title: '',
+    startDate: new Date().toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0]
+  })
+
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false)
+  const [lightboxItems, setLightboxItems] = useState<Array<{media: MediaItem, spot: Spot, tripTitle: string}>>([])
+  const [lightboxIndex, setLightboxIndex] = useState(0)
+
+  const activeTrip = trips.find(t => t.id === activeTripId)
   
-  const [isSearching, setIsSearching] = useState(false)
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
-  const [mapCenter, setMapCenter] = useState<[number, number]>([22.5431, 114.0579])
-  const [mapZoom, setMapZoom] = useState(9)
-  
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const videoInputRef = useRef<HTMLInputElement>(null)
-  
-  const [visitedPoints, setVisitedPoints] = useState<TravelPoint[]>([
-    { id: 1, lat: 22.5431, lng: 114.0579, title: '深圳', description: '我的起点，每一场旅程的开端。', date: '2024-01-01', isHub: true },
-    { id: 2, lat: 23.1787, lng: 113.2982, title: '广州白云山', description: '羊城第一秀，云雾缭绕。', date: '2024-02-15' },
-    { id: 3, lat: 23.6333, lng: 113.8833, title: '广州石门国家森林公园', description: '原始次生林，四季如画。', date: '2024-03-20' },
-  ])
-
-  const [guides, setGuides] = useState<TravelGuide[]>([
-    { 
-      id: 1, 
-      title: '白云山：在云端俯瞰羊城', 
-      content: '清晨的白云山空气极佳，建议乘坐缆车上山，下山步行感受自然。摩星岭是最高点，可以看到最美的城市轮廓。', 
-      location: '广州', 
-      date: '2024-02-15', 
-      tags: ['自然', '摄影'],
-      imageUrl: 'https://images.unsplash.com/photo-1540324155974-7523202daa3f?auto=format&fit=crop&w=800&q=80',
-      lat: 23.1787,
-      lng: 113.2982,
-      likes: 12,
-      comments: [
-        { id: 1, author: '摄影爱好者', content: '这里的云雾确实很美！', date: '2024-02-16' },
-        { id: 2, author: 'Y.Z', content: '谢谢支持，建议清晨去。', date: '2024-02-16', isAdmin: true }
-      ]
-    },
-    { 
-      id: 2, 
-      title: '石门国家森林公园：光影与自然的对话', 
-      content: '这里是摄影师的天堂。原始次生林的光影变幻莫测，特别是在红叶季节。', 
-      location: '广州', 
-      date: '2024-03-20', 
-      tags: ['光影', '森林'],
-      imageUrl: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=80',
-      lat: 23.6333,
-      lng: 113.8833,
-      likes: 8,
-      comments: []
-    },
-    { 
-      id: 3, 
-      title: '深圳湾：现代都市的海岸线', 
-      content: '从深圳湾公园出发，骑行到海上世界。现代化的建筑与自然的海岸线完美融合。', 
-      location: '深圳', 
-      date: '2024-01-01', 
-      tags: ['城市', '骑行'],
-      imageUrl: 'https://images.unsplash.com/photo-1547941126-3d5322b218b0?auto=format&fit=crop&w=800&q=80',
-      lat: 22.5431,
-      lng: 114.0579,
-      likes: 24,
-      comments: []
-    },
-  ])
-
-  const handleMapClick = useCallback((lat: number, lng: number) => {
-    if (session.role !== 'admin') return;
-    
-    if (isPickingOnMap) {
-      setNewGuide(prev => ({ ...prev, lat, lng }))
-      setIsPickingOnMap(false)
-      setIsModalOpen(true)
-      fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=zh`)
-        .then(res => res.json())
-        .then(data => {
-          const name = data.display_name.split(',')[0] || data.display_name
-          setNewGuide(prev => ({ ...prev, location: name }))
-        })
-        .catch(() => {})
-      return
-    }
-    
-    setNewGuide({ title: '', content: '', location: '', tags: '', lat, lng, imageFile: null, videoFile: null })
-    setIsModalOpen(true)
-    setSearchResults([])
-    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=zh`)
-      .then(res => res.json())
-      .then(data => {
-        const name = data.display_name.split(',')[0] || data.display_name
-        setNewGuide(prev => ({ ...prev, location: name }))
-      })
-      .catch(() => {})
-  }, [isPickingOnMap, session.role])
-
-  const handleSearchLocation = async () => {
-    if (!newGuide.location) return
-    setIsSearching(true)
-    setSearchResults([])
-    try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(newGuide.location)}&accept-language=zh&limit=5`)
-      const data = await res.json()
-      if (data && data.length > 0) {
-        setSearchResults(data)
-      } else {
-        alert('未找到该地址，请尝试更精确的描述')
-      }
-    } catch (error) {
-      console.error('Search error:', error)
-    } finally {
-      setIsSearching(false)
-    }
-  }
-
-  const selectSearchResult = (result: SearchResult) => {
-    const newLat = parseFloat(result.lat)
-    const newLng = parseFloat(result.lon)
-    const shortName = result.display_name.split(',')[0]
-    setNewGuide(prev => ({ ...prev, location: shortName, lat: newLat, lng: newLng }))
-    setMapCenter([newLat, newLng])
-    setMapZoom(15)
-    setSearchResults([])
-  }
-
-  const handleAddGuide = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (session.role !== 'admin') return;
-    
-    const id = Date.now()
-    const date = new Date().toISOString().split('T')[0]
-    
-    const imageUrl = newGuide.imageFile ? URL.createObjectURL(newGuide.imageFile) : `https://picsum.photos/seed/${id}/800/600`
-    const videoUrl = newGuide.videoFile ? URL.createObjectURL(newGuide.videoFile) : undefined
-    
-    const guide: TravelGuide = {
-      id,
-      title: newGuide.title,
-      content: newGuide.content,
-      location: newGuide.location,
-      date,
-      tags: newGuide.tags.split(',').map(t => t.trim()).filter(t => t),
-      imageUrl,
-      videoUrl,
-      lat: newGuide.lat,
-      lng: newGuide.lng,
-      likes: 0,
-      comments: []
-    }
-    
-    const point: TravelPoint = {
-      id,
-      lat: newGuide.lat,
-      lng: newGuide.lng,
-      title: newGuide.location,
-      description: newGuide.title,
-      date,
-      mediaType: videoUrl ? 'video' : 'image'
-    }
-
-    setGuides([guide, ...guides])
-    setVisitedPoints([...visitedPoints, point])
-    setNewGuide({ title: '', content: '', location: '', tags: '', lat: 22.5431, lng: 114.0579, imageFile: null, videoFile: null })
-    setIsModalOpen(false)
-    setActiveTab('guides')
-  }
-
-  const handleDeleteGuide = (id: number) => {
-    if (session.role !== 'admin') return;
-    if (window.confirm('确定要删除这条记录吗？')) {
-      setGuides(guides.filter(g => g.id !== id))
-      setVisitedPoints(visitedPoints.filter(p => p.id !== id))
-    }
-  }
-
-  const handleLike = (id: number) => {
-    setGuides(guides.map(g => g.id === id ? { ...g, likes: g.likes + 1 } : g))
-  }
-
-  const handleAddComment = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!activeGuide || !newComment) return
-    
-    const author = session.role === 'admin' ? session.name : (visitorName || '匿名访客')
-    const comment: Comment = {
-      id: Date.now(),
-      author,
-      content: newComment,
-      date: new Date().toISOString().split('T')[0],
-      isAdmin: session.role === 'admin'
-    }
-    
-    const updatedGuides = guides.map(g => 
-      g.id === activeGuide.id ? { ...g, comments: [...g.comments, comment] } : g
+  const allSpots: Array<{ spot: Spot, trip: Trip }> = trips.flatMap(trip => 
+    trip.days.flatMap(day => 
+      day.spots.map(spot => ({ spot, trip }))
     )
-    
-    setGuides(updatedGuides)
-    setActiveGuide({ ...activeGuide, comments: [...activeGuide.comments, comment] })
-    setNewComment('')
+  )
+  
+  const galleryItems = allSpots.flatMap(({ spot, trip }) => 
+    spot.media.map(media => ({ 
+      media, 
+      spot, 
+      tripTitle: trip.title,
+      tripId: trip.id
+    }))
+  )
+  
+  const mapCenter: [number, number] = [25.0, 110.0]
+
+  const showNotification = (msg: string, type: 'success' | 'warning' = 'success') => {
+    setNotification({ message: msg, type })
+    setTimeout(() => setNotification(null), 4000)
   }
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault()
     const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || 'admin888'
-    if (loginPassword === ADMIN_PASSWORD) { // 演示用简单密码
+    if (loginPassword === ADMIN_PASSWORD) {
       setSession({ role: 'admin', name: 'Y.Z' })
       setIsLoginModalOpen(false)
       setLoginPassword('')
+      showNotification('欢迎回来，摄影师')
     } else {
       alert('密码错误')
     }
@@ -311,260 +198,490 @@ function App() {
 
   const handleLogout = () => {
     setSession({ role: 'visitor', name: '访客' })
+    showNotification('已退出管理员模式')
+  }
+
+  const openEditor = (spot: Spot, tripId: number) => {
+    if (session.role !== 'admin') return
+    let dayId = 0
+    const trip = trips.find(t => t.id === tripId)!
+    trip.days.forEach(d => {
+      if (d.spots.find(s => s.id === spot.id)) dayId = d.id
+    })
+    
+    setEditingContext({ tripId, dayId, spot })
+    setEditForm({
+      title: spot.title,
+      description: spot.description,
+      date: spot.date,
+      lat: spot.lat,
+      lng: spot.lng,
+      tags: spot.tags.join(', ')
+    })
+    setEditMediaList([...spot.media])
+    setShowPickerMap(false)
+    setNewMediaUrl('')
+    setIsEditorOpen(true)
+  }
+
+  const saveEditor = () => {
+    if (!editingContext) return
+    const newTrips = trips.map(trip => {
+      if (trip.id !== editingContext.tripId) return trip
+      return {
+        ...trip,
+        days: trip.days.map(day => {
+          if (day.id !== editingContext.dayId) return day
+          return {
+            ...day,
+            spots: day.spots.map(spot => {
+              if (spot.id !== editingContext.spot.id) return spot
+              return {
+                ...spot,
+                ...editForm,
+                tags: editForm.tags.split(',').map((t:string) => t.trim()).filter(Boolean),
+                media: editMediaList
+              }
+            })
+          }
+        })
+      }
+    })
+    setTrips(newTrips)
+    setIsEditorOpen(false)
+    setEditingContext(null)
+    showNotification('已保存更改')
+  }
+
+  const addMediaFromInput = () => {
+    if (!newMediaUrl.trim()) {
+      showNotification('请输入链接', 'warning')
+      return
+    }
+    const newItem: MediaItem = {
+      id: Date.now(),
+      type: 'photo',
+      url: newMediaUrl
+    }
+    setEditMediaList([...editMediaList, newItem])
+    setNewMediaUrl('')
+    showNotification('已添加媒体')
+  }
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    
+    const isVideo = file.type.startsWith('video/')
+    const isImage = file.type.startsWith('image/')
+    
+    if (!isImage && !isVideo) {
+      showNotification('请上传图片或视频文件', 'warning')
+      return
+    }
+
+    const localUrl = URL.createObjectURL(file)
+    
+    const newItem: MediaItem = {
+      id: Date.now(),
+      type: isVideo ? 'video' : 'photo',
+      url: localUrl
+    }
+    
+    setEditMediaList([...editMediaList, newItem])
+    showNotification(isVideo ? '视频已添加' : '图片已添加')
+    e.target.value = ''
+  }
+
+  const removeMediaFromEditor = (id: number) => {
+    setEditMediaList(editMediaList.filter(m => m.id !== id))
+  }
+
+  const handleDeleteSpot = (tripId: number, dayId: number, spotId: number) => {
+    if (session.role !== 'admin' || !window.confirm('确定要删除这个地点吗？')) return
+    const newTrips = trips.map(trip => {
+      if (trip.id !== tripId) return trip
+      return {
+        ...trip,
+        days: trip.days.map(day => {
+          if (day.id !== dayId) return day
+          return { ...day, spots: day.spots.filter(s => s.id !== spotId) }
+        })
+      }
+    })
+    setTrips(newTrips)
+    showNotification('已删除')
+  }
+
+  const openLightbox = (index: number) => {
+    setLightboxItems(galleryItems)
+    setLightboxIndex(index)
+    setIsLightboxOpen(true)
+  }
+
+  const lightboxPrev = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setLightboxIndex((prev) => (prev - 1 + lightboxItems.length) % lightboxItems.length)
+  }
+  const lightboxNext = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setLightboxIndex((prev) => (prev + 1) % lightboxItems.length)
+  }
+
+  // Create Spot 相关
+  const handleCreateSpotFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const isVideo = file.type.startsWith('video/')
+    const localUrl = URL.createObjectURL(file)
+    const newItem: MediaItem = { id: Date.now(), type: isVideo ? 'video' : 'photo', url: localUrl }
+    setCreateSpotMedia([...createSpotMedia, newItem])
+    showNotification(isVideo ? '视频已添加' : '图片已添加')
+    e.target.value = ''
+  }
+  const addCreateSpotMediaFromUrl = () => {
+    if (!createSpotMediaUrl.trim()) return
+    const newItem: MediaItem = { id: Date.now(), type: 'photo', url: createSpotMediaUrl }
+    setCreateSpotMedia([...createSpotMedia, newItem])
+    setCreateSpotMediaUrl('')
+    showNotification('已添加媒体')
+  }
+  const saveCreateSpot = () => {
+    if (!createSpotForm.title) {
+      showNotification('请填写标题', 'warning')
+      return
+    }
+    
+    const newSpot: Spot = {
+      id: Date.now(),
+      title: createSpotForm.title,
+      description: createSpotForm.description,
+      date: createSpotForm.date,
+      lat: createSpotForm.lat,
+      lng: createSpotForm.lng,
+      media: createSpotMedia,
+      tags: createSpotForm.tags.split(',').map((t:string) => t.trim()).filter(Boolean),
+      likes: 0,
+      comments: []
+    }
+
+    const newTrips = trips.map(trip => {
+      if (trip.id !== createSpotForm.tripId) return trip
+      return {
+        ...trip,
+        days: trip.days.map(day => {
+          if (day.id !== createSpotForm.dayId) return day
+          return { ...day, spots: [...day.spots, newSpot] }
+        })
+      }
+    })
+    
+    setTrips(newTrips)
+    setIsCreateSpotOpen(false)
+    setCreateSpotForm({ tripId: 1, dayId: 101, title: '', description: '', date: new Date().toISOString().split('T')[0], lat: 22.8090, lng: 108.3700, tags: '' })
+    setCreateSpotMedia([])
+    showNotification('新地点已添加')
+  }
+
+  // Create Trip 相关
+  const saveCreateTrip = () => {
+    if (!createTripForm.title) {
+      showNotification('请填写旅程名称', 'warning')
+      return
+    }
+
+    const newTrip: Trip = {
+      id: Date.now(),
+      title: createTripForm.title,
+      startDate: createTripForm.startDate,
+      endDate: createTripForm.endDate,
+      coverUrl: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=80",
+      days: [
+        {
+          id: Date.now() + 1,
+          dayNumber: 1,
+          date: createTripForm.startDate,
+          title: "Day 1",
+          spots: []
+        }
+      ]
+    }
+
+    setTrips([...trips, newTrip])
+    setIsCreateTripOpen(false)
+    setCreateTripForm({ title: '', startDate: new Date().toISOString().split('T')[0], endDate: new Date().toISOString().split('T')[0] })
+    showNotification('新旅程已创建')
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-[#2c2c2c] w-full flex flex-col font-sans selection:bg-[#e2dcd0]">
-      {/* Header */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-[#eee] py-6 px-6 sm:px-12 sticky top-0 z-[1000]">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex flex-col">
-            <h1 className="text-xl font-light tracking-[0.2em] uppercase text-[#1a1a1a] flex items-center gap-3">
-              <Camera className="w-5 h-5 text-[#8b7e66]" />
-              Visual Journey
-            </h1>
-            <span className="text-[10px] text-[#999] tracking-[0.3em] mt-1 ml-8 uppercase">Photographer's Diary</span>
-          </div>
-          <div className="flex items-center gap-6 sm:gap-12">
-            {session.role === 'admin' && (
-              <button 
-                onClick={() => {
-                  setNewGuide({ title: '', content: '', location: '', tags: '', lat: 22.5431, lng: 114.0579, imageFile: null, videoFile: null })
-                  setIsModalOpen(true)
-                  setSearchResults([])
-                }}
-                className="hidden sm:block text-xs tracking-widest uppercase border-b border-[#1a1a1a] pb-0.5 hover:text-[#8b7e66] hover:border-[#8b7e66] transition-all"
-              >
-                Post Story
-              </button>
-            )}
-            <div className="flex items-center gap-4">
-              <div className="flex flex-col items-end hidden sm:flex">
-                <span className="text-[10px] tracking-widest uppercase text-[#1a1a1a] font-medium">{session.name}</span>
-                <span className="text-[8px] tracking-[0.2em] uppercase text-[#999] italic">{session.role}</span>
+    <div className="min-h-screen bg-[#faf9f6] text-[#2c2c2c] w-full flex flex-col font-sans">
+      {notification && (
+        <div className={`fixed top-6 right-6 z-[1000] px-6 py-4 rounded-sm shadow-lg border-l-4 ${notification.type === 'success' ? 'bg-white border-[#8b7e66]' : 'bg-amber-50 border-amber-400'}`}>
+          <p className="text-xs tracking-wider uppercase font-medium">{notification.message}</p>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-50 bg-[#faf9f6]/95 backdrop-blur-md border-b border-[#e6e4df]">
+        <div className="max-w-7xl mx-auto px-8 py-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 bg-[#1a1a1a] flex items-center justify-center rounded-sm overflow-hidden">
+                  <Camera className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-light tracking-[0.3em] uppercase">Our Journeys</h1>
+                  <p className="text-[10px] text-[#999] tracking-[0.4em] uppercase mt-1">Archive of Light & Salt</p>
+                </div>
               </div>
-              {session.role === 'visitor' ? (
-                <button 
-                  onClick={() => setIsLoginModalOpen(true)}
-                  className="p-2 rounded-full border border-[#eee] hover:bg-[#1a1a1a] hover:text-white transition-all group"
-                  title="管理员登录"
-                >
-                  <LogIn className="w-4 h-4" />
-                </button>
-              ) : (
-                <button 
-                  onClick={handleLogout}
-                  className="p-2 rounded-full border border-[#eee] hover:bg-red-500 hover:text-white transition-all group"
-                  title="登出"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              )}
             </div>
+
+            <nav className="flex items-center gap-8 w-full md:w-auto justify-between md:justify-end">
+              <div className="flex gap-4 md:gap-6">
+                {[ 
+                  { id: 'map', label: 'Trace' },
+                  { id: 'trips', label: 'Collections' }, 
+                  { id: 'gallery', label: 'Gallery' },
+                  ...(session.role === 'admin' ? [{ id: 'studio', label: 'Studio' }] : [])
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    className={`text-[10px] tracking-[0.4em] uppercase relative py-2 transition-all ${
+                      activeTab === tab.id 
+                        ? 'text-[#1a1a1a] font-bold' 
+                        : 'text-[#999] hover:text-[#1a1a1a]'
+                    }`}
+                  >
+                    {tab.label}
+                    {activeTab === tab.id && (
+                      <div className="absolute bottom-0 left-0 w-full h-0.5 bg-[#8b7e66]" />
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-4">
+                {session.role === 'visitor' ? (
+                  <button 
+                    onClick={() => setIsLoginModalOpen(true)}
+                    className="p-2 rounded-full border border-[#eee] hover:bg-[#1a1a1a] hover:text-white transition-all group"
+                    title="管理员登录"
+                  >
+                    <LogIn className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button 
+                    onClick={handleLogout}
+                    className="p-2 rounded-full border border-[#eee] hover:bg-red-500 hover:text-white transition-all group"
+                    title="登出"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </nav>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl mx-auto w-full p-6 sm:p-12">
-        {/* Navigation Tabs */}
-        <div className="flex justify-center gap-12 mb-16 border-b border-[#eee] pb-4">
-          <button
-            onClick={() => setActiveTab('map')}
-            className={`text-xs tracking-[0.3em] uppercase pb-2 transition-all relative ${
-              activeTab === 'map' ? 'text-[#1a1a1a] after:absolute after:bottom-[-1px] after:left-0 after:right-0 after:h-[1px] after:bg-[#1a1a1a]' : 'text-[#999] hover:text-[#1a1a1a]'
-            }`}
-          >
-            Trace
-          </button>
-          <button
-            onClick={() => setActiveTab('guides')}
-            className={`text-xs tracking-[0.3em] uppercase pb-2 transition-all relative ${
-              activeTab === 'guides' ? 'text-[#1a1a1a] after:absolute after:bottom-[-1px] after:left-0 after:right-0 after:h-[1px] after:bg-[#1a1a1a]' : 'text-[#999] hover:text-[#1a1a1a]'
-            }`}
-          >
-            Narratives
-          </button>
-          <button
-            onClick={() => setActiveTab('media')}
-            className={`text-xs tracking-[0.3em] uppercase pb-2 transition-all relative ${
-              activeTab === 'media' ? 'text-[#1a1a1a] after:absolute after:bottom-[-1px] after:left-0 after:right-0 after:h-[1px] after:bg-[#1a1a1a]' : 'text-[#999] hover:text-[#1a1a1a]'
-            }`}
-          >
-            Gallery
-          </button>
-        </div>
-
-        {/* Tab Content */}
-        <div className="animate-in fade-in slide-in-from-bottom-2 duration-700">
+      <main className="flex-1 py-12">
+        <div className="max-w-7xl mx-auto px-8">
+          
+          {/* 1. MAP - 纯展示 */}
           {activeTab === 'map' && (
             <div className="space-y-8">
-              <div className="bg-white p-2 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-[#eee] overflow-hidden relative">
-                <div className="p-8 flex justify-between items-end">
-                  <div>
-                    <h2 className="text-2xl font-light text-[#1a1a1a] tracking-tight">Footprints of Light</h2>
-                    <p className="text-[11px] text-[#999] tracking-[0.1em] mt-2 uppercase italic">Mapping the path since Shenzhen</p>
-                  </div>
-                  <div className="text-[10px] text-[#8b7e66] font-medium tracking-widest uppercase border border-[#8b7e66]/20 px-4 py-2 rounded-full">
-                    {visitedPoints.length} Locations Discovered
-                  </div>
+              <div className="h-[65vh] w-full rounded-sm overflow-hidden shadow-sm border border-[#eee] bg-white">
+                <MapContainer center={mapCenter} zoom={5} style={{ height: '100%', width: '100%' }}>
+                  <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
+                  {allSpots.map(({ spot, trip }) => (
+                    <Marker key={spot.id} position={[spot.lat, spot.lng]}>
+                      <Popup>
+                        <div className="p-1 min-w-[200px]">
+                          <h3 className="font-bold text-sm mb-1">{spot.title}</h3>
+                          <p className="text-xs text-[#8b7e66] mb-2 font-medium uppercase">{trip.title}</p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  ))}
+                </MapContainer>
+              </div>
+            </div>
+          )}
+
+          {/* 2. COLLECTIONS - 纯展示 */}
+          {activeTab === 'trips' && activeTrip && (
+            <div className="space-y-12">
+              <div className="border-b border-[#eee] pb-12">
+                <div className="flex flex-wrap gap-2 mb-8">
+                   {trips.map(trip => (
+                     <button
+                       key={trip.id}
+                       onClick={() => setActiveTripId(trip.id)}
+                       className={`px-6 py-3 border rounded-sm text-[10px] uppercase tracking-[0.3em] transition-all ${
+                         activeTripId === trip.id ? 'border-[#1a1a1a] bg-[#1a1a1a] text-white' : 'border-[#ddd] bg-white'
+                       }`}
+                     >
+                       {trip.title}
+                     </button>
+                   ))}
                 </div>
-                <div className="rounded-md overflow-hidden grayscale hover:grayscale-0 transition-all duration-1000">
-                  <MapContainer center={mapCenter} zoom={mapZoom} scrollWheelZoom={true} style={{ height: '600px', width: '100%' }}>
-                    <ChangeView center={mapCenter} zoom={mapZoom} />
-                    <TileLayer
-                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                      url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-                    />
-                    <MapEvents onMapClick={handleMapClick} />
-                    {visitedPoints.map((point) => (
-                      <Marker key={point.id} position={[point.lat, point.lng]}>
-                        <Popup className="photographer-popup">
-                          <div className="p-3 min-w-[180px] bg-white">
-                            <h3 className={`font-medium text-[#1a1a1a] text-sm mb-1 ${point.isHub ? 'flex items-center gap-2' : ''}`}>
-                              {point.isHub && <div className="w-1.5 h-1.5 rounded-full bg-[#8b7e66]" />}
-                              {point.title}
-                            </h3>
-                            <p className="text-[#666] text-[11px] leading-relaxed italic">{point.description}</p>
-                            <div className="flex items-center gap-1.5 text-[9px] text-[#bbb] mt-4 border-t border-[#f5f5f5] pt-3 uppercase tracking-widest">
-                              <Calendar className="w-2.5 h-2.5" />
-                              Captured on {point.date}
+              </div>
+
+              <div className="space-y-16">
+                {activeTrip.days.map((day) => (
+                  <div key={day.id} className="flex gap-8">
+                    <div className="hidden md:flex flex-col items-center w-20 flex-shrink-0">
+                      <div className="w-12 h-12 rounded-full border-2 border-[#8b7e66] flex items-center justify-center bg-white z-10 shadow-sm">
+                        <span className="text-xs font-bold text-[#8b7e66]">D{day.dayNumber}</span>
+                      </div>
+                      <div className="w-0.5 h-full bg-[#eee] mt-2" />
+                    </div>
+
+                    <div className="flex-1 space-y-8">
+                      <h3 className="text-xl font-light">{day.title}</h3>
+                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {day.spots.map((spot) => (
+                          <div key={spot.id} className="group bg-white border border-[#eee] rounded-sm shadow-sm">
+                            <SpotMediaCarousel spot={spot} />
+                            <div className="p-6">
+                              <div className="flex justify-between items-center mb-2">
+                                <h4 className="font-medium text-sm tracking-tight">{spot.title}</h4>
+                                {spot.date && <span className="text-[10px] text-[#999] font-mono">{spot.date}</span>}
+                              </div>
+                              <p className="text-[#666] text-xs leading-relaxed">{spot.description}</p>
                             </div>
                           </div>
-                        </Popup>
-                      </Marker>
-                    ))}
-                  </MapContainer>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 3. GALLERY - 纯展示 */}
+          {activeTab === 'gallery' && (
+            <div className="space-y-8">
+              <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
+                {galleryItems.map((item, index) => (
+                   <div key={`${item.spot.id}-${item.media.id}`} className="break-inside-avoid bg-white border border-[#eee] shadow-sm group overflow-hidden relative cursor-pointer" onClick={() => openLightbox(index)}>
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all flex items-center justify-center pointer-events-none">
+                         <Maximize2 className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 drop-shadow-lg transition-all" />
+                      </div>
+
+                      {item.media.type === 'video' ? (
+                         <video src={item.media.url} className="w-full" muted loop playsInline autoPlay />
+                      ) : (
+                         <img src={item.media.url} alt={item.spot.title} className="w-full grayscale group-hover:grayscale-0 transition-all duration-700" />
+                      )}
+                      <div className="p-4">
+                         <h4 className="text-sm font-medium">{item.spot.title}</h4>
+                         <p className="text-[10px] text-[#8b7e66] uppercase tracking-widest font-bold mt-1">{item.tripTitle}</p>
+                      </div>
+                   </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4. STUDIO - 完整管理 */}
+          {activeTab === 'studio' && session.role === 'admin' && (
+            <div className="space-y-12">
+              <div className="flex justify-between items-end">
+                <div>
+                   <h2 className="text-2xl font-light tracking-tight">Studio Dashboard</h2>
+                   <p className="text-[#999] text-sm mt-2">在此管理您的所有旅程数据。</p>
+                </div>
+                <div className="flex gap-3">
+                   <button
+                     onClick={() => setIsCreateTripOpen(true)}
+                     className="flex items-center gap-2 px-4 py-2 border border-[#1a1a1a] text-[10px] uppercase tracking-wider hover:bg-[#1a1a1a] hover:text-white transition"
+                   >
+                     <FolderOpen className="w-3.5 h-3.5" /> New Trip
+                   </button>
+                   <button
+                     onClick={() => setIsCreateSpotOpen(true)}
+                     className="flex items-center gap-2 px-4 py-2 bg-[#1a1a1a] text-white text-[10px] uppercase tracking-wider hover:bg-[#8b7e66] transition"
+                   >
+                     <Plus className="w-3.5 h-3.5" /> Add Spot
+                   </button>
                 </div>
               </div>
-            </div>
-          )}
-
-          {activeTab === 'guides' && (
-            <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-2">
-              {guides.map((guide) => (
-                <article key={guide.id} className="group bg-transparent overflow-hidden border-b border-[#f5f5f5] pb-12 last:border-0">
-                  <div className="aspect-[16/10] overflow-hidden bg-[#eee] relative rounded-sm">
-                    {guide.videoUrl ? (
-                      <video 
-                        src={guide.videoUrl} 
-                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-1000"
-                        autoPlay muted loop
-                      />
-                    ) : (
-                      <img 
-                        src={guide.imageUrl} 
-                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-1000" 
-                        alt={guide.title}
-                      />
-                    )}
-                    <div className="absolute top-6 left-6 flex gap-3">
-                      {guide.tags.map(tag => (
-                        <span key={tag} className="bg-white/90 backdrop-blur px-3 py-1 text-[9px] font-bold text-[#1a1a1a] uppercase tracking-widest shadow-sm">{tag}</span>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {trips.map(trip => (
+                  <div key={trip.id} className="bg-white p-8 border border-[#eee] rounded-sm shadow-sm">
+                    <h3 className="text-lg font-medium mb-4">{trip.title}</h3>
+                    <div className="space-y-4">
+                      {trip.days.map(day => (
+                        <div key={day.id} className="border-l-2 border-[#8b7e66] pl-4">
+                          <p className="text-sm font-medium mb-2">{day.title}</p>
+                          <div className="space-y-2">
+                            {day.spots.map(spot => (
+                              <div key={spot.id} className="flex justify-between items-center text-sm gap-4">
+                                <span className="text-[#666] truncate">{spot.title}</span>
+                                <div className="flex gap-2">
+                                  <button 
+                                    onClick={() => openEditor(spot, trip.id)}
+                                    className="text-[#8b7e66] text-xs hover:text-[#1a1a1a]"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button 
+                                    onClick={() => handleDeleteSpot(trip.id, day.id, spot.id)}
+                                    className="text-red-500 text-xs hover:text-red-700"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       ))}
                     </div>
-                    {session.role === 'admin' && (
-                      <div className="absolute top-6 right-6 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button 
-                          onClick={() => {/* Edit logic */}}
-                          className="p-2 bg-white/90 backdrop-blur rounded-full text-[#1a1a1a] hover:bg-[#1a1a1a] hover:text-white transition-all shadow-sm"
-                          title="编辑"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button 
-                          onClick={() => handleDeleteGuide(guide.id)}
-                          className="p-2 bg-white/90 backdrop-blur rounded-full text-red-500 hover:bg-red-500 hover:text-white transition-all shadow-sm"
-                          title="删除"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="py-8">
-                    <div className="flex justify-between items-baseline mb-4">
-                      <h3 className="text-xl font-light text-[#1a1a1a] group-hover:text-[#8b7e66] transition-colors tracking-tight">{guide.title}</h3>
-                      <span className="text-[10px] text-[#bbb] tracking-widest uppercase">{guide.date}</span>
-                    </div>
-                    <p className="text-[#666] text-xs mb-8 line-clamp-3 leading-loose font-light">{guide.content}</p>
-                    <div className="flex items-center justify-between pt-6 border-t border-[#eee]">
-                      <div className="flex items-center gap-6">
-                        <div className="flex items-center gap-2 text-[10px] text-[#999] uppercase tracking-[0.2em]">
-                          <MapPin className="w-3 h-3 text-[#8b7e66]" />
-                          {guide.location}
-                        </div>
-                        <button 
-                          onClick={() => handleLike(guide.id)}
-                          className="flex items-center gap-2 text-[10px] text-[#999] hover:text-red-500 transition-colors uppercase tracking-[0.2em]"
-                        >
-                          <Heart className={`w-3.5 h-3.5 ${guide.likes > 0 ? 'fill-red-500 text-red-500' : ''}`} />
-                          {guide.likes} Likes
-                        </button>
-                        <button 
-                          onClick={() => {
-                            setActiveGuide(guide)
-                            setIsCommentModalOpen(true)
-                          }}
-                          className="flex items-center gap-2 text-[10px] text-[#999] hover:text-[#1a1a1a] transition-colors uppercase tracking-[0.2em]"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          {guide.comments.length} Comments
-                        </button>
-                      </div>
-                      <button className="text-[10px] text-[#1a1a1a] uppercase tracking-[0.3em] font-medium border-b border-transparent hover:border-[#1a1a1a] transition-all">Read More</button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          {activeTab === 'media' && (
-            <div className="space-y-16">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                {guides.map((guide) => (
-                  <div key={guide.id} className="aspect-[4/5] bg-[#eee] overflow-hidden relative group cursor-pointer border border-[#eee]">
-                    {guide.videoUrl ? (
-                      <video 
-                        src={guide.videoUrl} 
-                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-1000"
-                        muted loop
-                      />
-                    ) : (
-                      <img 
-                        src={guide.imageUrl} 
-                        alt={guide.title} 
-                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-1000 group-hover:scale-110"
-                      />
-                    )}
-                    <div className="absolute inset-0 bg-[#1a1a1a]/40 opacity-0 group-hover:opacity-100 transition-all duration-500 flex flex-col justify-end p-6">
-                      <p className="text-[9px] text-white tracking-[0.4em] uppercase mb-2">{guide.location}</p>
-                      <p className="text-[11px] text-white/80 font-light tracking-wide italic">{guide.title}</p>
-                    </div>
-                  </div>
-                ))}
-                {/* Add some placeholders if not enough items */}
-                {guides.length < 4 && [1, 2, 3, 4].slice(guides.length).map((i) => (
-                  <div key={`p-${i}`} className="aspect-[4/5] bg-[#eee] overflow-hidden relative group cursor-pointer border border-[#eee]">
-                    <img 
-                      src={`https://images.unsplash.com/photo-${1500000000000 + i * 10000000}?auto=format&fit=crop&w=800&q=80`} 
-                      alt="Travel memory" 
-                      className="w-full h-full object-cover grayscale transition-all duration-1000 group-hover:scale-110"
-                    />
                   </div>
                 ))}
               </div>
             </div>
           )}
+
         </div>
       </main>
 
-      {/* Admin Login Modal */}
+      {/* 灯箱 */}
+      {isLightboxOpen && lightboxItems[lightboxIndex] && (
+        <div className="fixed inset-0 z-[9999] bg-black/95 flex flex-col items-center justify-center p-4" onClick={() => setIsLightboxOpen(false)}>
+          <button onClick={(e) => { e.stopPropagation(); setIsLightboxOpen(false); }} className="absolute top-6 right-6 text-white/80 hover:text-white transition">
+             <X className="w-8 h-8" />
+          </button>
+          <button onClick={lightboxPrev} className="absolute left-6 top-1/2 -translate-y-1/2 text-white/80 hover:text-white transition p-2">
+            <ChevronLeft className="w-10 h-10" />
+          </button>
+          <button onClick={lightboxNext} className="absolute right-6 top-1/2 -translate-y-1/2 text-white/80 hover:text-white transition p-2">
+            <ChevronRight className="w-10 h-10" />
+          </button>
+          <div className="max-w-6xl max-h-[80vh] relative" onClick={(e) => e.stopPropagation()}>
+            {lightboxItems[lightboxIndex].media.type === 'video' ? (
+               <video src={lightboxItems[lightboxIndex].media.url} className="max-h-[80vh] max-w-full" controls autoPlay />
+            ) : (
+               <img src={lightboxItems[lightboxIndex].media.url} alt="" className="max-h-[80vh] max-w-full object-contain" />
+            )}
+          </div>
+          <div className="absolute bottom-8 text-center text-white/90">
+             <p className="text-sm font-medium">{lightboxItems[lightboxIndex].spot.title}</p>
+             <p className="text-xs uppercase tracking-widest text-white/60 mt-1">{lightboxItems[lightboxIndex].tripTitle} • {lightboxIndex + 1} / {lightboxItems.length}</p>
+          </div>
+        </div>
+      )}
+
+      {/* 登录弹窗 */}
       {isLoginModalOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-[#1a1a1a]/80 backdrop-blur-sm" onClick={() => setIsLoginModalOpen(false)}></div>
-          <div className="relative bg-white w-full max-w-xs rounded-sm shadow-2xl p-8 animate-in fade-in zoom-in duration-500">
+          <div className="relative bg-white w-full max-w-xs rounded-sm shadow-2xl p-8" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-sm font-light tracking-[0.3em] uppercase text-[#1a1a1a] mb-6 text-center">Admin Access</h2>
             <form onSubmit={handleLogin} className="space-y-6">
               <input 
@@ -572,10 +689,10 @@ function App() {
                 type="password" 
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
-                className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition text-center"
+                className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none text-center"
                 placeholder="Password"
               />
-              <button type="submit" className="w-full bg-[#1a1a1a] text-white py-3 text-[10px] font-bold tracking-[0.4em] uppercase hover:bg-[#8b7e66] transition shadow-lg">
+              <button type="submit" className="w-full bg-[#1a1a1a] text-white py-3 text-[10px] font-bold tracking-[0.4em] uppercase">
                 Authenticate
               </button>
             </form>
@@ -583,246 +700,370 @@ function App() {
         </div>
       )}
 
-      {/* Comment Modal */}
-      {isCommentModalOpen && activeGuide && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#1a1a1a]/80 backdrop-blur-sm" onClick={() => setIsCommentModalOpen(false)}></div>
-          <div className="relative bg-white w-full max-w-lg rounded-sm shadow-2xl p-8 animate-in fade-in zoom-in duration-500 max-h-[80vh] flex flex-col">
-            <button onClick={() => setIsCommentModalOpen(false)} className="absolute top-6 right-6 text-[#999] hover:text-[#1a1a1a]">
-              <X className="w-5 h-5" />
-            </button>
-            <h2 className="text-sm font-light tracking-[0.2em] uppercase text-[#1a1a1a] mb-6">Interaction / {activeGuide.location}</h2>
-            
-            <div className="flex-1 overflow-y-auto space-y-6 mb-8 pr-2">
-              {activeGuide.comments.length === 0 ? (
-                <p className="text-[10px] text-[#bbb] italic uppercase tracking-widest text-center py-8">No narratives yet. Be the first.</p>
-              ) : (
-                activeGuide.comments.map(comment => (
-                  <div key={comment.id} className={`flex flex-col ${comment.isAdmin ? 'items-end' : 'items-start'}`}>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`text-[9px] font-bold tracking-widest uppercase ${comment.isAdmin ? 'text-[#8b7e66]' : 'text-[#1a1a1a]'}`}>
-                        {comment.author} {comment.isAdmin && '• AUTHOR'}
-                      </span>
-                      <span className="text-[8px] text-[#bbb]">{comment.date}</span>
-                    </div>
-                    <div className={`px-4 py-3 rounded-sm text-[11px] font-light leading-relaxed max-w-[85%] ${comment.isAdmin ? 'bg-[#f5f2ed] text-[#555]' : 'bg-[#fafafa] border border-[#eee] text-[#666]'}`}>
-                      {comment.content}
-                    </div>
-                  </div>
-                ))
-              )}
+      {/* 编辑器弹窗 */}
+      {isEditorOpen && editingContext && (
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsEditorOpen(false); }}></div>
+          <div className="relative bg-white w-full max-w-5xl rounded-sm shadow-2xl my-8 max-h-[95vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 bg-white border-b border-[#eee] px-8 py-6 flex justify-between items-center z-10">
+               <h2 className="text-sm font-light tracking-[0.3em] uppercase">Edit Spot</h2>
+               <button onClick={() => setIsEditorOpen(false)} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
             </div>
 
-            <form onSubmit={handleAddComment} className="space-y-4 pt-4 border-t border-[#eee]">
-              {session.role === 'visitor' && (
-                <div className="flex items-center gap-2 bg-[#fafafa] px-3 py-2 border-b border-[#eee]">
-                  <User className="w-3 h-3 text-[#999]" />
-                  <input 
-                    type="text" 
-                    value={visitorName}
-                    onChange={e => setVisitorName(e.target.value)}
-                    placeholder="Your Nickname"
-                    className="flex-1 bg-transparent text-[10px] outline-none tracking-wider"
-                  />
-                </div>
-              )}
-              <div className="flex gap-2">
-                <input 
-                  required
-                  type="text" 
-                  value={newComment}
-                  onChange={e => setNewComment(e.target.value)}
-                  className="flex-1 bg-[#fafafa] px-4 py-3 text-[11px] border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition"
-                  placeholder="Share your thoughts..."
-                />
-                <button type="submit" className="p-3 bg-[#1a1a1a] text-white hover:bg-[#8b7e66] transition shadow-md">
-                  <Send className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Post Story Modal (Admin Only) */}
-      {isModalOpen && !isPickingOnMap && session.role === 'admin' && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#1a1a1a]/80 backdrop-blur-sm" onClick={() => setIsModalOpen(false)}></div>
-          <div className="relative bg-white w-full max-w-lg rounded-sm shadow-2xl p-12 animate-in fade-in zoom-in duration-500 overflow-y-auto max-h-[90vh]">
-            <button onClick={() => setIsModalOpen(false)} className="absolute top-8 right-8 text-[#999] hover:text-[#1a1a1a] transition-colors">
-              <X className="w-5 h-5" />
-            </button>
-            <h2 className="text-xl font-light tracking-[0.2em] uppercase text-[#1a1a1a] mb-8">New Entry</h2>
-            <form onSubmit={handleAddGuide} className="space-y-6">
-              <div>
-                <label className="block text-[10px] tracking-[0.2em] uppercase text-[#999] mb-2">Title</label>
-                <input 
-                  required
-                  type="text" 
-                  value={newGuide.title}
-                  onChange={e => setNewGuide({...newGuide, title: e.target.value})}
-                  className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition"
-                  placeholder="The name of your narrative"
-                />
-              </div>
-              
-              <div className="relative">
-                <label className="block text-[10px] tracking-[0.2em] uppercase text-[#999] mb-2">Location</label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <input 
-                      required
-                      type="text" 
-                      value={newGuide.location}
-                      onChange={e => setNewGuide({...newGuide, location: e.target.value})}
-                      onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), handleSearchLocation())}
-                      className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition pr-10"
-                      placeholder="Type specific address or click map"
-                    />
-                    <button 
-                      type="button"
-                      onClick={handleSearchLocation}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#999] hover:text-[#1a1a1a]"
-                    >
-                      {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsPickingOnMap(true)
-                      setIsModalOpen(false)
-                    }}
-                    title="从地图上点选"
-                    className="flex items-center justify-center w-10 border-b border-[#eee] hover:border-[#1a1a1a] transition-all"
-                  >
-                    <MapPin className="w-4 h-4 text-[#8b7e66]" />
-                  </button>
-                </div>
-                {searchResults.length > 0 && (
-                  <div className="absolute z-[2001] w-full bg-white shadow-2xl border border-[#eee] mt-1 max-h-48 overflow-y-auto">
-                    {searchResults.map((res, i) => (
-                      <div
-                        key={i}
-                        onClick={() => selectSearchResult(res)}
-                        className="w-full text-left px-4 py-3 text-[11px] hover:bg-[#faf9f6] border-b border-[#f5f5f5] last:border-0 cursor-pointer transition-colors"
-                      >
-                        {res.display_name}
+            <div className="p-8 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div className="space-y-8">
+                   <div>
+                      <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Title</label>
+                      <input 
+                        value={editForm.title}
+                        onChange={e => setEditForm({...editForm, title: e.target.value})}
+                        className="w-full bg-[#fafafa] px-4 py-3 text-sm border border-[#eee] focus:border-[#1a1a1a] outline-none"
+                      />
+                   </div>
+                   
+                   <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Date Shot</label>
+                        <input 
+                          type="date"
+                          value={editForm.date}
+                          onChange={e => setEditForm({...editForm, date: e.target.value})}
+                          className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
-                <p className="text-[9px] text-[#bbb] mt-2 italic uppercase tracking-wider">
-                  Coordinates: {newGuide.lat.toFixed(4)}, {newGuide.lng.toFixed(4)}
-                </p>
-              </div>
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Tags</label>
+                        <input value={editForm.tags} onChange={e => setEditForm({...editForm, tags: e.target.value})} className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none" placeholder="tag1, tag2" />
+                      </div>
+                   </div>
 
-              <div className="grid grid-cols-2 gap-8">
-                <div>
-                  <label className="block text-[10px] tracking-[0.2em] uppercase text-[#999] mb-2">Media Upload</label>
-                  <div className="flex gap-4">
-                    <button 
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`flex-1 flex flex-col items-center justify-center p-4 border border-dashed rounded-sm transition-all ${newGuide.imageFile ? 'border-[#8b7e66] bg-[#8b7e66]/5' : 'border-[#eee] hover:border-[#1a1a1a]'}`}
-                    >
-                      <ImageIcon className={`w-4 h-4 mb-2 ${newGuide.imageFile ? 'text-[#8b7e66]' : 'text-[#999]'}`} />
-                      <span className="text-[8px] uppercase tracking-widest text-[#999]">Photo</span>
-                      <input 
-                        type="file" 
-                        accept="image/*" 
-                        className="hidden" 
-                        ref={fileInputRef} 
-                        onChange={e => setNewGuide(prev => ({ ...prev, imageFile: e.target.files?.[0] || null }))}
+                   <div>
+                      <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Description</label>
+                      <textarea 
+                        value={editForm.description}
+                        onChange={e => setEditForm({...editForm, description: e.target.value})}
+                        rows={4}
+                        className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] focus:border-[#1a1a1a] outline-none resize-none"
                       />
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => videoInputRef.current?.click()}
-                      className={`flex-1 flex flex-col items-center justify-center p-4 border border-dashed rounded-sm transition-all ${newGuide.videoFile ? 'border-[#8b7e66] bg-[#8b7e66]/5' : 'border-[#eee] hover:border-[#1a1a1a]'}`}
-                    >
-                      <Film className={`w-4 h-4 mb-2 ${newGuide.videoFile ? 'text-[#8b7e66]' : 'text-[#999]'}`} />
-                      <span className="text-[8px] uppercase tracking-widest text-[#999]">Video</span>
-                      <input 
-                        type="file" 
-                        accept="video/*" 
-                        className="hidden" 
-                        ref={videoInputRef} 
-                        onChange={e => setNewGuide(prev => ({ ...prev, videoFile: e.target.files?.[0] || null }))}
-                      />
-                    </button>
-                  </div>
-                  {(newGuide.imageFile || newGuide.videoFile) && (
-                    <p className="text-[8px] text-[#8b7e66] mt-2 uppercase tracking-widest italic">
-                      Files ready for commit
-                    </p>
-                  )}
+                   </div>
                 </div>
-                <div>
-                  <label className="block text-[10px] tracking-[0.2em] uppercase text-[#999] mb-2">Keywords</label>
-                  <input 
-                    type="text" 
-                    value={newGuide.tags}
-                    onChange={e => setNewGuide({...newGuide, tags: e.target.value})}
-                    className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition"
-                    placeholder="Nature, Shadow..."
-                  />
+
+                <div className="space-y-6">
+                   <div className="space-y-4">
+                     <label className="text-[10px] uppercase tracking-[0.3em] text-[#999]">Media</label>
+                     <div className="flex gap-2">
+                       <label className="flex-1 cursor-pointer">
+                         <input 
+                           type="file" 
+                           accept="image/*" 
+                           className="hidden" 
+                           onChange={handleFileUpload}
+                         />
+                         <div className="flex items-center justify-center gap-2 py-2 border bg-white text-[#666] border-[#eee] hover:border-[#1a1a1a] hover:text-[#1a1a1a] transition text-[10px] uppercase tracking-wider text-center">
+                           <Upload className="w-3 h-3" /> Photo
+                         </div>
+                       </label>
+                       <label className="flex-1 cursor-pointer">
+                         <input 
+                           type="file" 
+                           accept="video/*" 
+                           className="hidden" 
+                           onChange={handleFileUpload}
+                         />
+                         <div className="flex items-center justify-center gap-2 py-2 border bg-white text-[#666] border-[#eee] hover:border-[#1a1a1a] hover:text-[#1a1a1a] transition text-[10px] uppercase tracking-wider text-center">
+                           <Video className="w-3 h-3" /> Video
+                         </div>
+                       </label>
+                     </div>
+                   </div>
+
+                   <div className="grid grid-cols-2 gap-3 max-h-[400px] overflow-y-auto pr-2">
+                     {editMediaList.map(m => (
+                       <div key={m.id} className="relative aspect-square bg-black rounded-sm overflow-hidden group">
+                          {m.type === 'video' ? (
+                            <video src={m.url} className="w-full h-full object-cover" muted />
+                          ) : (
+                            <img src={m.url} className="w-full h-full object-cover" alt="" />
+                          )}
+                          <button 
+                            onClick={() => removeMediaFromEditor(m.id)}
+                            className="absolute top-2 right-2 p-1.5 bg-white/80 hover:bg-red-500 hover:text-white rounded-full transition text-[#1a1a1a]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                          {m.type === 'video' && <div className="absolute bottom-2 left-2 bg-black/50 px-2 py-1 rounded"><Film className="w-3 h-3 text-white" /></div>}
+                       </div>
+                     ))}
+                   </div>
                 </div>
               </div>
-
-              <div>
-                <label className="block text-[10px] tracking-[0.2em] uppercase text-[#999] mb-2">The Story</label>
-                <textarea 
-                  required
-                  rows={3}
-                  value={newGuide.content}
-                  onChange={e => setNewGuide({...newGuide, content: e.target.value})}
-                  className="w-full bg-[#fafafa] px-4 py-3 text-xs border-b border-[#eee] focus:border-[#1a1a1a] outline-none transition resize-none"
-                  placeholder="Describe the light and shadows..."
-                ></textarea>
-              </div>
-              <button type="submit" className="w-full bg-[#1a1a1a] text-white py-4 text-[10px] font-bold tracking-[0.4em] uppercase hover:bg-[#8b7e66] transition shadow-xl mt-4">
-                Commit to Journey
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Map Picking Hint */}
-      {isPickingOnMap && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[3000] bg-[#1a1a1a] text-white px-8 py-4 rounded-full shadow-2xl animate-bounce flex items-center gap-3">
-          <MapPin className="w-5 h-5 text-[#8b7e66]" />
-          <span className="text-xs uppercase tracking-[0.2em]">请在地图上点击选择具体地址</span>
-          <button 
-            onClick={() => {
-              setIsPickingOnMap(false)
-              setIsModalOpen(true)
-            }}
-            className="ml-4 text-[#999] hover:text-white border-l border-white/20 pl-4 text-[10px] uppercase"
-          >
-            取消
-          </button>
-        </div>
-      )}
-
-      {/* Footer */}
-      <footer className="bg-white py-16 border-t border-[#eee] mt-24">
-        <div className="max-w-7xl mx-auto px-12 flex flex-col md:flex-row justify-between items-center gap-12">
-          <div className="flex flex-col items-center md:items-start gap-4">
-            <div className="flex items-center gap-3">
-              <Camera className="w-5 h-5 text-[#8b7e66]" />
-              <span className="font-light tracking-[0.3em] uppercase text-sm">Visual Journey</span>
             </div>
-            <p className="text-[10px] text-[#bbb] tracking-widest uppercase italic">Capturing the unseen, remembering the felt.</p>
-          </div>
-          <p className="text-[#bbb] text-[9px] tracking-[0.3em] uppercase">© 2026 Crafted for the Aesthetic Eye | Collaboration with AI</p>
-          <div className="flex gap-8">
-            <div className="text-[#999] hover:text-[#1a1a1a] transition-colors cursor-pointer"><Heart className="w-4 h-4" /></div>
-            <div className="text-[#999] hover:text-[#1a1a1a] transition-colors cursor-pointer"><Share2 className="w-4 h-4" /></div>
+
+            <div className="sticky bottom-0 bg-white border-t border-[#eee] px-8 py-6 flex justify-end gap-4">
+              <button 
+                onClick={(e) => { e.stopPropagation(); setIsEditorOpen(false); }}
+                className="px-8 py-3 border border-[#eee] text-[#999] text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#faf9f6]"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={(e) => { e.stopPropagation(); saveEditor(); }}
+                className="px-8 py-3 bg-[#1a1a1a] text-white text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#8b7e66]"
+              >
+                Save Changes
+              </button>
+            </div>
           </div>
         </div>
-      </footer>
+      )}
+
+      {/* 新建 Spot 弹窗 */}
+      {isCreateSpotOpen && (
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); }}></div>
+          <div className="relative bg-white w-full max-w-4xl rounded-sm shadow-2xl my-8 max-h-[95vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 bg-white border-b border-[#eee] px-8 py-6 flex justify-between items-center z-10">
+               <h2 className="text-sm font-light tracking-[0.3em] uppercase">Add New Spot</h2>
+               <button onClick={() => setIsCreateSpotOpen(false)} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="p-8 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div className="space-y-6">
+                   <div>
+                      <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Trip</label>
+                      <select 
+                        value={createSpotForm.tripId}
+                        onChange={e => {
+                          const tripId = parseInt(e.target.value)
+                          const trip = trips.find(t => t.id === tripId)!
+                          setCreateSpotForm({...createSpotForm, tripId, dayId: trip.days[0]?.id})
+                        }}
+                        className="w-full bg-[#fafafa] px-4 py-3 text-sm border border-[#eee] focus:border-[#1a1a1a] outline-none"
+                      >
+                        {trips.map(trip => <option key={trip.id} value={trip.id}>{trip.title}</option>)}
+                      </select>
+                   </div>
+                   
+                   {(() => {
+                     const selTrip = trips.find(t => t.id === createSpotForm.tripId)
+                     return (
+                       <div>
+                          <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Day</label>
+                          <select 
+                            value={createSpotForm.dayId}
+                            onChange={e => setCreateSpotForm({...createSpotForm, dayId: parseInt(e.target.value)})}
+                            className="w-full bg-[#fafafa] px-4 py-3 text-sm border border-[#eee] focus:border-[#1a1a1a] outline-none"
+                          >
+                            {selTrip?.days.map(day => <option key={day.id} value={day.id}>{day.title}</option>)}
+                          </select>
+                       </div>
+                     )
+                   })()}
+
+                   <div>
+                      <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Title</label>
+                      <input 
+                        value={createSpotForm.title}
+                        onChange={e => setCreateSpotForm({...createSpotForm, title: e.target.value})}
+                        className="w-full bg-[#fafafa] px-4 py-3 text-sm border border-[#eee] focus:border-[#1a1a1a] outline-none"
+                        placeholder="例如：青秀山"
+                      />
+                   </div>
+                   
+                   <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Date</label>
+                        <input 
+                          type="date"
+                          value={createSpotForm.date}
+                          onChange={e => setCreateSpotForm({...createSpotForm, date: e.target.value})}
+                          className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Tags</label>
+                        <input value={createSpotForm.tags} onChange={e => setCreateSpotForm({...createSpotForm, tags: e.target.value})} className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none" placeholder="tag1, tag2" />
+                      </div>
+                   </div>
+
+                   <div>
+                      <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Description</label>
+                      <textarea 
+                        value={createSpotForm.description}
+                        onChange={e => setCreateSpotForm({...createSpotForm, description: e.target.value})}
+                        rows={3}
+                        className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] focus:border-[#1a1a1a] outline-none resize-none"
+                      />
+                   </div>
+                </div>
+
+                <div className="space-y-6">
+                   <div className="space-y-4">
+                     <label className="text-[10px] uppercase tracking-[0.3em] text-[#999]">Media</label>
+                     <div className="flex gap-2">
+                       <label className="flex-1 cursor-pointer">
+                         <input 
+                           type="file" 
+                           accept="image/*" 
+                           className="hidden" 
+                           onChange={handleCreateSpotFileUpload}
+                         />
+                         <div className="flex items-center justify-center gap-2 py-2 border bg-white text-[#666] border-[#eee] hover:border-[#1a1a1a] hover:text-[#1a1a1a] transition text-[10px] uppercase tracking-wider text-center">
+                           <Upload className="w-3 h-3" /> Photo
+                         </div>
+                       </label>
+                       <label className="flex-1 cursor-pointer">
+                         <input 
+                           type="file" 
+                           accept="video/*" 
+                           className="hidden" 
+                           onChange={handleCreateSpotFileUpload}
+                         />
+                         <div className="flex items-center justify-center gap-2 py-2 border bg-white text-[#666] border-[#eee] hover:border-[#1a1a1a] hover:text-[#1a1a1a] transition text-[10px] uppercase tracking-wider text-center">
+                           <Video className="w-3 h-3" /> Video
+                         </div>
+                       </label>
+                     </div>
+                   </div>
+
+                   <div className="grid grid-cols-2 gap-3 max-h-[400px] overflow-y-auto pr-2">
+                     {createSpotMedia.map(m => (
+                       <div key={m.id} className="relative aspect-square bg-black rounded-sm overflow-hidden group">
+                          {m.type === 'video' ? (
+                            <video src={m.url} className="w-full h-full object-cover" muted />
+                          ) : (
+                            <img src={m.url} className="w-full h-full object-cover" alt="" />
+                          )}
+                          <button 
+                            onClick={() => setCreateSpotMedia(createSpotMedia.filter(x => x.id !== m.id))}
+                            className="absolute top-2 right-2 p-1.5 bg-white/80 hover:bg-red-500 hover:text-white rounded-full transition text-[#1a1a1a]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                       </div>
+                     ))}
+                     {createSpotMedia.length === 0 && (
+                       <div className="col-span-2 border-2 border-dashed border-[#eee] rounded-sm flex flex-col items-center justify-center py-12 text-[#ccc]">
+                         <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
+                         <p className="text-sm">No media yet</p>
+                       </div>
+                     )}
+                   </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="sticky bottom-0 bg-white border-t border-[#eee] px-8 py-6 flex justify-end gap-4">
+              <button 
+                onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); }}
+                className="px-8 py-3 border border-[#eee] text-[#999] text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#faf9f6]"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={(e) => { e.stopPropagation(); saveCreateSpot(); }}
+                className="px-8 py-3 bg-[#1a1a1a] text-white text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#8b7e66]"
+              >
+                Create Spot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 新建 Trip 弹窗 */}
+      {isCreateTripOpen && (
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsCreateTripOpen(false); }}></div>
+          <div className="relative bg-white w-full max-w-md rounded-sm shadow-2xl p-8" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-sm font-light tracking-[0.3em] uppercase mb-8 text-center">Create New Trip</h2>
+            <div className="space-y-6">
+               <div>
+                 <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Trip Name</label>
+                 <input 
+                   value={createTripForm.title}
+                   onChange={e => setCreateTripForm({...createTripForm, title: e.target.value})}
+                   className="w-full bg-[#fafafa] px-4 py-3 text-sm border border-[#eee] focus:border-[#1a1a1a] outline-none"
+                   placeholder="例如：江西人文之旅"
+                 />
+               </div>
+               <div className="grid grid-cols-2 gap-4">
+                 <div>
+                   <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Start Date</label>
+                   <input 
+                     type="date"
+                     value={createTripForm.startDate}
+                     onChange={e => setCreateTripForm({...createTripForm, startDate: e.target.value})}
+                     className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                   />
+                 </div>
+                 <div>
+                   <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">End Date</label>
+                   <input 
+                     type="date"
+                     value={createTripForm.endDate}
+                     onChange={e => setCreateTripForm({...createTripForm, endDate: e.target.value})}
+                     className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                   />
+                 </div>
+               </div>
+            </div>
+
+            <div className="flex gap-4 mt-8">
+              <button 
+                onClick={(e) => { e.stopPropagation(); setIsCreateTripOpen(false); }}
+                className="flex-1 px-8 py-3 border border-[#eee] text-[#999] text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#faf9f6]"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={(e) => { e.stopPropagation(); saveCreateTrip(); }}
+                className="flex-1 px-8 py-3 bg-[#1a1a1a] text-white text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#8b7e66]"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  )
+}
+
+// 轮播组件
+function SpotMediaCarousel({ spot }: { spot: Spot }) {
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const hasMultiple = spot.media.length > 1
+  const currentMedia = spot.media[currentIndex]
+
+  return (
+    <div className="aspect-[4/3] w-full overflow-hidden relative bg-black">
+      {currentMedia.type === 'video' ? (
+        <video src={currentMedia.url} className="w-full h-full object-cover" muted loop playsInline autoPlay />
+      ) : (
+        <img src={currentMedia.url} alt={spot.title} className="w-full h-full object-cover" />
+      )}
+
+      {hasMultiple && (
+        <>
+          <button onClick={(e) => { e.stopPropagation(); setCurrentIndex((p) => (p - 1 + spot.media.length) % spot.media.length); }} className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 hover:bg-white rounded-full flex items-center justify-center z-10">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button onClick={(e) => { e.stopPropagation(); setCurrentIndex((p) => (p + 1) % spot.media.length); }} className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 hover:bg-white rounded-full flex items-center justify-center z-10">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
+            {spot.media.map((_, i) => (
+              <div key={i} onClick={(e) => { e.stopPropagation(); setCurrentIndex(i); }} className={`w-1.5 h-1.5 rounded-full cursor-pointer ${i === currentIndex ? 'bg-white w-6' : 'bg-white/50'}`} />
+            ))}
+          </div>
+        </>
+      )}
+      
+      {currentMedia.type === 'video' && <div className="absolute top-3 left-3 bg-black/50 px-2 py-1 rounded"><Film className="w-3 h-3 text-white" /></div>}
     </div>
   )
 }
