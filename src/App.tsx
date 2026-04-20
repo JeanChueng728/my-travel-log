@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { MapPin, Camera, Calendar, Heart, X, Search, Loader2, Film, Image as ImageIcon, LogIn, LogOut, MessageCircle, User, Trash2, Edit2, Send, CheckCircle2, Clock, Plus, FolderOpen, Map as MapIcon, ChevronLeft, ChevronRight, Settings, ImagePlus, Link2, Upload, Video, Maximize2 } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 
 // Fix for default marker icons
 const CustomIcon = L.divIcon({
   className: 'custom-div-icon',
-  html: '<div style="font-size: 32px; text-shadow: 0 2px 4px rgba(0,0,0,0.3); transform: translate(-50%, -50%);">🧑‍🤝‍🧑</div>',
+  html: '<div style="font-size: 32px; text-shadow: 0 2px 4px rgba(0,0,0,0.3); cursor: pointer;">🧑‍🤝‍🧑</div>',
   iconSize: [40, 40],
   iconAnchor: [20, 20],
   popupAnchor: [0, -20]
@@ -147,6 +147,7 @@ function App() {
   })
   const [createSpotMedia, setCreateSpotMedia] = useState<MediaItem[]>([])
   const [createSpotMediaUrl, setCreateSpotMediaUrl] = useState('')
+  const [showCreatePickerMap, setShowCreatePickerMap] = useState(false)
 
   const [isCreateTripOpen, setIsCreateTripOpen] = useState(false)
   const [createTripForm, setCreateTripForm] = useState<any>({
@@ -250,6 +251,7 @@ function App() {
     setTrips(newTrips)
     setIsEditorOpen(false)
     setEditingContext(null)
+    setShowPickerMap(false)
     showNotification('已保存更改')
   }
 
@@ -269,27 +271,31 @@ function App() {
   }
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
     
-    const isVideo = file.type.startsWith('video/')
-    const isImage = file.type.startsWith('image/')
+    const newItems: MediaItem[] = []
+    let fileCount = 0
     
-    if (!isImage && !isVideo) {
-      showNotification('请上传图片或视频文件', 'warning')
-      return
+    files.forEach(file => {
+      const isVideo = file.type.startsWith('video/')
+      const isImage = file.type.startsWith('image/')
+      
+      if (isImage || isVideo) {
+        const localUrl = URL.createObjectURL(file)
+        newItems.push({
+          id: Date.now() + fileCount++,
+          type: isVideo ? 'video' : 'photo',
+          url: localUrl
+        })
+      }
+    })
+    
+    if (newItems.length > 0) {
+      setEditMediaList([...editMediaList, ...newItems])
+      showNotification(`已添加 ${newItems.length} 个媒体`)
     }
-
-    const localUrl = URL.createObjectURL(file)
     
-    const newItem: MediaItem = {
-      id: Date.now(),
-      type: isVideo ? 'video' : 'photo',
-      url: localUrl
-    }
-    
-    setEditMediaList([...editMediaList, newItem])
-    showNotification(isVideo ? '视频已添加' : '图片已添加')
     e.target.value = ''
   }
 
@@ -330,13 +336,20 @@ function App() {
 
   // Create Spot 相关
   const handleCreateSpotFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const isVideo = file.type.startsWith('video/')
-    const localUrl = URL.createObjectURL(file)
-    const newItem: MediaItem = { id: Date.now(), type: isVideo ? 'video' : 'photo', url: localUrl }
-    setCreateSpotMedia([...createSpotMedia, newItem])
-    showNotification(isVideo ? '视频已添加' : '图片已添加')
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
+    
+    const newItems: MediaItem[] = []
+    let fileCount = 0
+    
+    files.forEach(file => {
+      const isVideo = file.type.startsWith('video/')
+      const localUrl = URL.createObjectURL(file)
+      newItems.push({ id: Date.now() + fileCount++, type: isVideo ? 'video' : 'photo', url: localUrl })
+    })
+    
+    setCreateSpotMedia([...createSpotMedia, ...newItems])
+    showNotification(`已添加 ${newItems.length} 个媒体`)
     e.target.value = ''
   }
   const addCreateSpotMediaFromUrl = () => {
@@ -378,6 +391,7 @@ function App() {
     
     setTrips(newTrips)
     setIsCreateSpotOpen(false)
+    setShowCreatePickerMap(false)
     setCreateSpotForm({ tripId: 1, dayId: 101, title: '', description: '', date: new Date().toISOString().split('T')[0], lat: 22.8090, lng: 108.3700, tags: '' })
     setCreateSpotMedia([])
     showNotification('新地点已添加')
@@ -703,11 +717,11 @@ function App() {
       {/* 编辑器弹窗 */}
       {isEditorOpen && editingContext && (
         <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsEditorOpen(false); }}></div>
+          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsEditorOpen(false); setShowPickerMap(false); }}></div>
           <div className="relative bg-white w-full max-w-5xl rounded-sm shadow-2xl my-8 max-h-[95vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="sticky top-0 bg-white border-b border-[#eee] px-8 py-6 flex justify-between items-center z-10">
                <h2 className="text-sm font-light tracking-[0.3em] uppercase">Edit Spot</h2>
-               <button onClick={() => setIsEditorOpen(false)} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
+               <button onClick={() => { setIsEditorOpen(false); setShowPickerMap(false); }} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="p-8 overflow-y-auto flex-1">
@@ -747,6 +761,57 @@ function App() {
                         className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] focus:border-[#1a1a1a] outline-none resize-none"
                       />
                    </div>
+
+                   <div className="space-y-4">
+                     <div className="flex items-center justify-between">
+                       <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999]">Location</label>
+                       <button
+                         type="button"
+                         onClick={() => setShowPickerMap(!showPickerMap)}
+                         className="flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-[#8b7e66] hover:text-[#1a1a1a] transition"
+                       >
+                         <MapPin className="w-3.5 h-3.5" />
+                         Pick on Map
+                       </button>
+                     </div>
+                     <div className="grid grid-cols-2 gap-4">
+                       <div>
+                         <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Lat</label>
+                         <input
+                           type="number"
+                           step="0.000001"
+                           value={Number.isFinite(editForm.lat) ? editForm.lat : 0}
+                           onChange={e => setEditForm({ ...editForm, lat: Number(e.target.value) })}
+                           className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Lng</label>
+                         <input
+                           type="number"
+                           step="0.000001"
+                           value={Number.isFinite(editForm.lng) ? editForm.lng : 0}
+                           onChange={e => setEditForm({ ...editForm, lng: Number(e.target.value) })}
+                           className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                         />
+                       </div>
+                     </div>
+                     {showPickerMap && (
+                       <div className="h-56 w-full rounded-sm overflow-hidden border border-[#eee] bg-white">
+                         <MapContainer
+                           center={[Number(editForm.lat) || 25, Number(editForm.lng) || 110]}
+                           zoom={12}
+                           style={{ height: '100%', width: '100%' }}
+                         >
+                           <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
+                           <MapClickPicker
+                             value={{ lat: Number(editForm.lat) || 25, lng: Number(editForm.lng) || 110 }}
+                             onChange={({ lat, lng }) => setEditForm({ ...editForm, lat, lng })}
+                           />
+                         </MapContainer>
+                       </div>
+                     )}
+                   </div>
                 </div>
 
                 <div className="space-y-6">
@@ -757,6 +822,7 @@ function App() {
                          <input 
                            type="file" 
                            accept="image/*" 
+                           multiple
                            className="hidden" 
                            onChange={handleFileUpload}
                          />
@@ -768,6 +834,7 @@ function App() {
                          <input 
                            type="file" 
                            accept="video/*" 
+                           multiple
                            className="hidden" 
                            onChange={handleFileUpload}
                          />
@@ -821,11 +888,11 @@ function App() {
       {/* 新建 Spot 弹窗 */}
       {isCreateSpotOpen && (
         <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); }}></div>
+          <div className="absolute inset-0 bg-[#1a1a1a]/90 backdrop-blur-md" onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); setShowCreatePickerMap(false); }}></div>
           <div className="relative bg-white w-full max-w-4xl rounded-sm shadow-2xl my-8 max-h-[95vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="sticky top-0 bg-white border-b border-[#eee] px-8 py-6 flex justify-between items-center z-10">
                <h2 className="text-sm font-light tracking-[0.3em] uppercase">Add New Spot</h2>
-               <button onClick={() => setIsCreateSpotOpen(false)} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
+               <button onClick={() => { setIsCreateSpotOpen(false); setShowCreatePickerMap(false); }} className="p-2 hover:bg-[#faf9f6] rounded-full"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="p-8 overflow-y-auto flex-1">
@@ -897,6 +964,57 @@ function App() {
                         className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] focus:border-[#1a1a1a] outline-none resize-none"
                       />
                    </div>
+
+                   <div className="space-y-4">
+                     <div className="flex items-center justify-between">
+                       <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999]">Location</label>
+                       <button
+                         type="button"
+                         onClick={() => setShowCreatePickerMap(!showCreatePickerMap)}
+                         className="flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-[#8b7e66] hover:text-[#1a1a1a] transition"
+                       >
+                         <MapPin className="w-3.5 h-3.5" />
+                         Pick on Map
+                       </button>
+                     </div>
+                     <div className="grid grid-cols-2 gap-4">
+                       <div>
+                         <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Lat</label>
+                         <input
+                           type="number"
+                           step="0.000001"
+                           value={Number.isFinite(createSpotForm.lat) ? createSpotForm.lat : 0}
+                           onChange={e => setCreateSpotForm({ ...createSpotForm, lat: Number(e.target.value) })}
+                           className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[10px] uppercase tracking-[0.3em] text-[#999] mb-2">Lng</label>
+                         <input
+                           type="number"
+                           step="0.000001"
+                           value={Number.isFinite(createSpotForm.lng) ? createSpotForm.lng : 0}
+                           onChange={e => setCreateSpotForm({ ...createSpotForm, lng: Number(e.target.value) })}
+                           className="w-full bg-[#fafafa] px-4 py-3 text-xs border border-[#eee] outline-none font-mono"
+                         />
+                       </div>
+                     </div>
+                     {showCreatePickerMap && (
+                       <div className="h-56 w-full rounded-sm overflow-hidden border border-[#eee] bg-white">
+                         <MapContainer
+                           center={[Number(createSpotForm.lat) || 25, Number(createSpotForm.lng) || 110]}
+                           zoom={12}
+                           style={{ height: '100%', width: '100%' }}
+                         >
+                           <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
+                           <MapClickPicker
+                             value={{ lat: Number(createSpotForm.lat) || 25, lng: Number(createSpotForm.lng) || 110 }}
+                             onChange={({ lat, lng }) => setCreateSpotForm({ ...createSpotForm, lat, lng })}
+                           />
+                         </MapContainer>
+                       </div>
+                     )}
+                   </div>
                 </div>
 
                 <div className="space-y-6">
@@ -907,6 +1025,7 @@ function App() {
                          <input 
                            type="file" 
                            accept="image/*" 
+                           multiple
                            className="hidden" 
                            onChange={handleCreateSpotFileUpload}
                          />
@@ -918,6 +1037,7 @@ function App() {
                          <input 
                            type="file" 
                            accept="video/*" 
+                           multiple
                            className="hidden" 
                            onChange={handleCreateSpotFileUpload}
                          />
@@ -957,7 +1077,7 @@ function App() {
 
             <div className="sticky bottom-0 bg-white border-t border-[#eee] px-8 py-6 flex justify-end gap-4">
               <button 
-                onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); }}
+                onClick={(e) => { e.stopPropagation(); setIsCreateSpotOpen(false); setShowCreatePickerMap(false); }}
                 className="px-8 py-3 border border-[#eee] text-[#999] text-[10px] font-bold tracking-[0.3em] uppercase hover:bg-[#faf9f6]"
               >
                 Cancel
@@ -1066,6 +1186,16 @@ function SpotMediaCarousel({ spot }: { spot: Spot }) {
       {currentMedia.type === 'video' && <div className="absolute top-3 left-3 bg-black/50 px-2 py-1 rounded"><Film className="w-3 h-3 text-white" /></div>}
     </div>
   )
+}
+
+function MapClickPicker({ value, onChange }: { value: { lat: number; lng: number }, onChange: (next: { lat: number; lng: number }) => void }) {
+  useMapEvents({
+    click(e) {
+      onChange({ lat: e.latlng.lat, lng: e.latlng.lng })
+    },
+  })
+
+  return <Marker position={[value.lat, value.lng]} />
 }
 
 export default App
